@@ -33,6 +33,7 @@ from app.sinks.github import GitHubMarkdownSink
 from app.storage.base import StorageProvider, build_storage_key
 from app.storage.factory import create_storage_provider
 from app.storage.local import LocalStorageProvider
+from app.voiceprint.service import VoiceprintService
 
 logging.basicConfig(
     level=logging.INFO,
@@ -58,6 +59,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
     asr = create_asr_provider(settings)
     github = GitHubMarkdownSink(settings)
     webhooks = WebhookDispatcher(settings)
+    voiceprint = VoiceprintService(settings)
     pipeline = JobPipeline(
         settings=settings,
         store=store,
@@ -65,6 +67,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         asr=asr,
         github=github,
         webhooks=webhooks,
+        voiceprint=voiceprint,
     )
     runtime = AppRuntime(
         settings=settings,
@@ -109,6 +112,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             storage_backend=storage.name,
             asr_provider=asr.name,
             github_enabled=github.enabled,
+            voiceprint_enabled=voiceprint.is_available,
         )
 
     @app.post(
@@ -273,6 +277,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                     storage_key=v.storage_key,
                     storage_uri=v.storage_uri,
                     tencent_voiceprint_id=v.tencent_voiceprint_id,
+                    has_embedding=bool(v.embedding),
                     enabled=v.enabled,
                     created_at=v.created_at,
                 )
@@ -304,11 +309,23 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         mime = file.content_type or "audio/mp4"
 
         storage_uri = storage.put_bytes(storage_key, raw, mime_type=mime)
+        embedding: list[float] | None = None
+        if voiceprint.is_available:
+            try:
+                embedding = await voiceprint.extract_embedding_from_bytes(raw, file_ext=ext)
+            except Exception as exc:
+                logger.warning("Failed extracting voiceprint embedding for %s: %s", name, exc)
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"提取声纹向量失败（请上传 3–30 秒清晰人声）：{exc}",
+                ) from exc
+
         rec = store.create_voiceprint(
             vp_id=vp_id,
             name=name.strip(),
             storage_key=storage_key,
             storage_uri=storage_uri,
+            embedding=embedding,
         )
         return VoiceprintDto(
             id=rec.id,
@@ -316,6 +333,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             storage_key=rec.storage_key,
             storage_uri=rec.storage_uri,
             tencent_voiceprint_id=rec.tencent_voiceprint_id,
+            has_embedding=bool(rec.embedding),
             enabled=rec.enabled,
             created_at=rec.created_at,
         )
@@ -379,6 +397,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                     storage_key=v.storage_key,
                     storage_uri=v.storage_uri,
                     tencent_voiceprint_id=v.tencent_voiceprint_id,
+                    has_embedding=bool(v.embedding),
                     enabled=v.enabled,
                     created_at=v.created_at,
                 )
@@ -410,11 +429,23 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         mime = file.content_type or "audio/mp4"
 
         storage_uri = storage.put_bytes(storage_key, raw, mime_type=mime)
+        embedding: list[float] | None = None
+        if voiceprint.is_available:
+            try:
+                embedding = await voiceprint.extract_embedding_from_bytes(raw, file_ext=ext)
+            except Exception as exc:
+                logger.warning("Failed extracting voiceprint embedding for %s: %s", name, exc)
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"提取声纹向量失败（请上传 3–30 秒清晰人声）：{exc}",
+                ) from exc
+
         rec = store.create_voiceprint(
             vp_id=vp_id,
             name=name.strip(),
             storage_key=storage_key,
             storage_uri=storage_uri,
+            embedding=embedding,
         )
         return VoiceprintDto(
             id=rec.id,
@@ -422,6 +453,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             storage_key=rec.storage_key,
             storage_uri=rec.storage_uri,
             tencent_voiceprint_id=rec.tencent_voiceprint_id,
+            has_embedding=bool(rec.embedding),
             enabled=rec.enabled,
             created_at=rec.created_at,
         )

@@ -10,7 +10,7 @@ EnvironmentFile=/opt/shanlu/server/.env
 ExecStart=/opt/shanlu/server/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8443 --ssl-certfile /etc/letsencrypt/live/www.envready.icu/fullchain.pem --ssl-keyfile /etc/letsencrypt/live/www.envready.icu/privkey.pem --workers 1
 Restart=on-failure
 RestartSec=5
-MemoryMax=256M
+MemoryMax=512M
 CPUQuota=60%
 NoNewPrivileges=true
 

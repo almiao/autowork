@@ -21,6 +21,7 @@ class HealthResponse(BaseModel):
     storage_backend: str = ""
     asr_provider: str = ""
     github_enabled: bool = False
+    voiceprint_enabled: bool = False
 
 
 class CreateRecordingRequest(BaseModel):
@@ -104,6 +105,7 @@ class VoiceprintDto(BaseModel):
     storage_key: str
     storage_uri: str
     tencent_voiceprint_id: str | None = None
+    has_embedding: bool = False
     enabled: bool = True
     created_at: str
 

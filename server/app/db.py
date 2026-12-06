@@ -67,6 +67,7 @@ class VoiceprintRecord:
     storage_key: str
     storage_uri: str
     tencent_voiceprint_id: str | None
+    embedding: list[float] | None
     enabled: bool
     created_at: str
     updated_at: str
@@ -113,6 +114,7 @@ CREATE TABLE IF NOT EXISTS voiceprints (
     storage_key TEXT NOT NULL,
     storage_uri TEXT NOT NULL DEFAULT '',
     tencent_voiceprint_id TEXT,
+    embedding_json TEXT,
     enabled INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -133,6 +135,13 @@ class RecordingStore:
             self._conn.execute("PRAGMA journal_mode=WAL;")
             self._conn.execute("PRAGMA synchronous=NORMAL;")
             self._conn.executescript(SCHEMA_SQL)
+            # Lightweight idempotent migration for existing databases
+            vp_cols = {
+                row["name"]
+                for row in self._conn.execute("PRAGMA table_info(voiceprints)").fetchall()
+            }
+            if "embedding_json" not in vp_cols:
+                self._conn.execute("ALTER TABLE voiceprints ADD COLUMN embedding_json TEXT;")
             self._conn.commit()
 
     def close(self) -> None:
@@ -313,6 +322,7 @@ class RecordingStore:
                 storage_key=r["storage_key"],
                 storage_uri=r["storage_uri"],
                 tencent_voiceprint_id=r["tencent_voiceprint_id"],
+                embedding=json.loads(r["embedding_json"]) if r["embedding_json"] else None,
                 enabled=bool(r["enabled"]),
                 created_at=r["created_at"],
                 updated_at=r["updated_at"],
@@ -328,17 +338,19 @@ class RecordingStore:
         storage_key: str,
         storage_uri: str,
         tencent_voiceprint_id: str | None = None,
+        embedding: list[float] | None = None,
     ) -> VoiceprintRecord:
         now = utc_now_iso()
+        emb_json = json.dumps(embedding) if embedding else None
         with self._lock:
             self._conn.execute(
                 """
                 INSERT OR REPLACE INTO voiceprints (
                     id, name, storage_key, storage_uri, tencent_voiceprint_id,
-                    enabled, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+                    embedding_json, enabled, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
                 """,
-                (vp_id, name, storage_key, storage_uri, tencent_voiceprint_id, now, now),
+                (vp_id, name, storage_key, storage_uri, tencent_voiceprint_id, emb_json, now, now),
             )
             self._conn.commit()
         return VoiceprintRecord(
@@ -347,6 +359,7 @@ class RecordingStore:
             storage_key=storage_key,
             storage_uri=storage_uri,
             tencent_voiceprint_id=tencent_voiceprint_id,
+            embedding=embedding,
             enabled=True,
             created_at=now,
             updated_at=now,

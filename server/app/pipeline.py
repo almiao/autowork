@@ -20,6 +20,7 @@ from app.sinks.markdown import (
     update_transcript_json_metadata,
 )
 from app.storage.base import StorageProvider
+from app.voiceprint.service import VoiceprintService
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +43,7 @@ class JobPipeline:
         asr: ASRProvider,
         github: GitHubMarkdownSink,
         webhooks: WebhookDispatcher,
+        voiceprint: VoiceprintService | None = None,
     ) -> None:
         self._settings = settings
         self._store = store
@@ -49,6 +51,7 @@ class JobPipeline:
         self._asr = asr
         self._github = github
         self._webhooks = webhooks
+        self._voiceprint = voiceprint
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._watchdog_task: asyncio.Task[None] | None = None
 
@@ -155,13 +158,14 @@ class JobPipeline:
                     error_message=None,
                 )
                 download_url = self._storage.presign_download(rec.storage_key)
+                enabled_vps = self._store.list_voiceprints(only_enabled=True)
                 vp_samples = [
                     VoiceprintSample(
                         name=vp.name,
                         audio_url=self._storage.presign_download(vp.storage_key),
                         voiceprint_id=vp.tencent_voiceprint_id,
                     )
-                    for vp in self._store.list_voiceprints(only_enabled=True)
+                    for vp in enabled_vps
                 ]
 
                 async def on_submitted(task_id: str) -> None:
@@ -173,6 +177,22 @@ class JobPipeline:
                     voiceprints=vp_samples,
                     on_task_submitted=on_submitted,
                 )
+
+                # Local 0-cost 3D-Speaker CAM++ voiceprint matching (runs in isolated subprocess)
+                if self._voiceprint is not None and self._voiceprint.is_available and enabled_vps:
+                    try:
+                        transcript, _scores = await self._voiceprint.identify_transcript_speakers(
+                            audio_url=download_url,
+                            transcript=transcript,
+                            voiceprints=enabled_vps,
+                        )
+                    except Exception as vp_exc:
+                        logger.warning(
+                            "Local voiceprint identification failed for %s (falling back to ASR labels): %s",
+                            recording_id,
+                            vp_exc,
+                        )
+
                 rec = self._store.update_fields(
                     recording_id,
                     transcript_json=json.dumps(transcript.to_dict(), ensure_ascii=False),

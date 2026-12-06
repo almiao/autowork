@@ -66,6 +66,13 @@ class Settings(BaseSettings):
     watchdog_interval_sec: int = 60
     stuck_job_timeout_sec: int = 4200
 
+    # Local 3D-Speaker CAM++ Voiceprint Identification (0-cost, isolated subprocess)
+    voiceprint_enabled: bool = True
+    voiceprint_model_path: str = "/opt/shanlu/models/3dspeaker_campplus.onnx"
+    ffmpeg_path: str = "/opt/shanlu/bin/ffmpeg"
+    voiceprint_threshold: float = 0.50
+    voiceprint_timeout_sec: int = 300
+
     # Limits
     max_part_count: int = Field(default=500, ge=1)
 
