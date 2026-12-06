@@ -15,7 +15,7 @@
   "utterances": [
     {
       "index": 1,
-      "speaker": "Speaker 1",
+      "speaker": "我",
       "start_ms": 1420,
       "end_ms": 4970,
       "start_time": "00:00:01",
@@ -26,7 +26,7 @@
     },
     {
       "index": 2,
-      "speaker": "Speaker 1",
+      "speaker": "我",
       "start_ms": 6010,
       "end_ms": 6740,
       "start_time": "00:00:06",
@@ -37,7 +37,7 @@
     },
     {
       "index": 3,
-      "speaker": "Speaker 1",
+      "speaker": "我",
       "start_ms": 8480,
       "end_ms": 10860,
       "start_time": "00:00:08",
