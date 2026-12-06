@@ -12,6 +12,7 @@
 - `server/`：轻量 Python FastAPI + SQLite 服务端（四层可插拔 Provider：S3/Local 存储、商业 ASR/Mock、GitHub 存档、HMAC Webhook）
 - `transcripts/`：云端语音转写 Markdown 归档目录（按 `YYYY/MM/*.md` 自动写入）
 - `docs/design.md`：架构设计、状态机与 v1 HTTP API 接口契约
+- `docs/ops.md`：运维与 Agent 操作手册（事后标人入声纹库、声纹管理、VPS 运维与到期备忘）
 - `.github/workflows/android-build.yml`：GitHub Actions 自动单测与 APK 构建工作流
 
 ---
