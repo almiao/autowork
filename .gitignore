@@ -1,0 +1,22 @@
+# Android / Gradle / Kotlin
+android/.gradle/
+android/.kotlin/
+android/local.properties
+android/build/
+android/app/build/
+*.iml
+.idea/
+.DS_Store
+
+# Python server
+server/.venv/
+server/data/
+server/*.db
+server/*.db-wal
+server/*.db-shm
+__pycache__/
+*.py[cod]
+.pytest_cache/
+/data/
+.env
+server/.env

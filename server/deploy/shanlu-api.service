@@ -1,0 +1,18 @@
+[Unit]
+Description=ShanLu Voice Processing API (FastAPI + SQLite + HTTPS)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/shanlu/server
+EnvironmentFile=/opt/shanlu/server/.env
+ExecStart=/opt/shanlu/server/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8443 --ssl-certfile /etc/letsencrypt/live/www.envready.icu/fullchain.pem --ssl-keyfile /etc/letsencrypt/live/www.envready.icu/privkey.pem --workers 1
+Restart=on-failure
+RestartSec=5
+MemoryMax=256M
+CPUQuota=60%
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

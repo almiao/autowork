@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">闪录</string>
+    <string name="tile_quick_record">闪录</string>
+    <string name="widget_quick_record">闪录小组件</string>
+    <string name="shortcut_record_short">立即录音</string>
+    <string name="shortcut_record_long">一键立即开始录音</string>
+    <string name="widget_idle_title">闪录</string>
+    <string name="widget_idle_sub">点击开录</string>
+    <string name="widget_recording_title">录音中 · 点击停止</string>
+</resources>

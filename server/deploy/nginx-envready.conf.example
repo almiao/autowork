@@ -1,0 +1,16 @@
+# 在 www.envready.icu 现有 443 server 块中新增以下 location（完全不干扰原有代理配置）
+# 手机端「服务端地址」填写：https://www.envready.icu/voice-api
+
+location /voice-api/ {
+    proxy_pass http://127.0.0.1:8787/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    # 默认走 S3/TOS 直传时仅传输 KB 级 JSON；若使用 local 模式，可按需放宽 client_max_body_size
+    client_max_body_size 100M;
+    proxy_read_timeout 60s;
+    proxy_send_timeout 60s;
+}

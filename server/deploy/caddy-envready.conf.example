@@ -1,0 +1,6 @@
+# 若 www.envready.icu 使用 Caddy，在现有站点块中加入：
+# 手机端「服务端地址」填写：https://www.envready.icu/voice-api
+
+handle_path /voice-api/* {
+    reverse_proxy 127.0.0.1:8787
+}
