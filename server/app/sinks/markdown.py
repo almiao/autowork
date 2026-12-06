@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import json
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import yaml
@@ -46,15 +47,22 @@ def build_github_path(
     return f"{clean_base}/{sub_dir}/{filename}" if clean_base else f"{sub_dir}/{filename}"
 
 
+def json_sibling_path(markdown_path: str) -> str:
+    if markdown_path.endswith(".md"):
+        return markdown_path[:-3] + ".json"
+    return markdown_path + ".json"
+
+
 def render_transcript_markdown(
     record: RecordingRecord,
     transcript: TranscriptResult,
     tz_name: str = "Asia/Shanghai",
+    json_path: str | None = None,
 ) -> str:
     local_dt = _parse_local_datetime(record.recorded_at, tz_name)
     display_title = record.title.strip() or f"录音记录 {local_dt.strftime('%Y-%m-%d %H:%M')}"
 
-    frontmatter_data = {
+    frontmatter_data: dict[str, object] = {
         "id": record.recording_id,
         "title": display_title,
         "recorded_at": local_dt.isoformat(),
@@ -66,6 +74,9 @@ def render_transcript_markdown(
         "source": record.source,
         "asr_provider": transcript.provider,
     }
+    if json_path:
+        frontmatter_data["json_path"] = json_path
+
     yaml_block = yaml.safe_dump(
         frontmatter_data,
         allow_unicode=True,
@@ -90,11 +101,60 @@ def render_transcript_markdown(
         lines.append("_（未检测到有效语音内容）_")
     else:
         for u in transcript.utterances:
-            ts = format_ms_timestamp(u.start_ms)
-            lines.append(f"**[{ts}] {u.speaker}:** {u.text}")
+            start_ts = format_ms_timestamp(u.start_ms)
+            end_ts = format_ms_timestamp(max(u.end_ms, u.start_ms))
+            wall_clock = (local_dt + timedelta(milliseconds=u.start_ms)).strftime("%H:%M:%S")
+            lines.append(f"**[{start_ts}-{end_ts} | {wall_clock}] {u.speaker}:** {u.text}")
             lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"
+
+
+def render_transcript_json(
+    record: RecordingRecord,
+    transcript: TranscriptResult,
+    tz_name: str = "Asia/Shanghai",
+    markdown_path: str | None = None,
+) -> str:
+    local_dt = _parse_local_datetime(record.recorded_at, tz_name)
+    display_title = record.title.strip() or f"录音记录 {local_dt.strftime('%Y-%m-%d %H:%M')}"
+
+    utterances_payload = []
+    for idx, u in enumerate(transcript.utterances, start=1):
+        safe_end = max(u.end_ms, u.start_ms)
+        wall_start = (local_dt + timedelta(milliseconds=u.start_ms)).isoformat()
+        wall_end = (local_dt + timedelta(milliseconds=safe_end)).isoformat()
+        utterances_payload.append(
+            {
+                "index": idx,
+                "speaker": u.speaker,
+                "start_ms": u.start_ms,
+                "end_ms": safe_end,
+                "start_time": format_ms_timestamp(u.start_ms),
+                "end_time": format_ms_timestamp(safe_end),
+                "wall_start": wall_start,
+                "wall_end": wall_end,
+                "text": u.text,
+            },
+        )
+
+    doc = {
+        "schema_version": 1,
+        "id": record.recording_id,
+        "title": display_title,
+        "recorded_at": local_dt.isoformat(),
+        "duration_sec": record.duration_sec,
+        "speakers_count": transcript.speakers_count,
+        "tags": record.tags,
+        "note": record.note,
+        "storage_uri": record.storage_uri or "",
+        "markdown_path": markdown_path or "",
+        "source": record.source,
+        "asr_provider": transcript.provider,
+        "full_text": transcript.full_text,
+        "utterances": utterances_payload,
+    }
+    return json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
 
 
 def update_frontmatter_metadata(
@@ -130,7 +190,6 @@ def update_frontmatter_metadata(
         default_flow_style=False,
     ).strip()
 
-    # Keep the first H1 heading synced with the new title if present
     body_lines = body.splitlines()
     for idx, line in enumerate(body_lines):
         if line.startswith("# "):
@@ -140,3 +199,20 @@ def update_frontmatter_metadata(
     updated_body = "\n".join(body_lines).rstrip() + "\n"
 
     return f"---\n{new_yaml}\n---\n{updated_body}"
+
+
+def update_transcript_json_metadata(
+    existing_json: str,
+    *,
+    title: str,
+    tags: list[str],
+    note: str,
+) -> str:
+    data = json.loads(existing_json)
+    if not isinstance(data, dict):
+        return existing_json
+    if title.strip():
+        data["title"] = title.strip()
+    data["tags"] = tags
+    data["note"] = note.strip()
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"

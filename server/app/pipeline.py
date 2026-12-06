@@ -13,8 +13,11 @@ from app.models import JobStatus
 from app.sinks.github import GitHubMarkdownSink
 from app.sinks.markdown import (
     build_github_path,
+    json_sibling_path,
+    render_transcript_json,
     render_transcript_markdown,
     update_frontmatter_metadata,
+    update_transcript_json_metadata,
 )
 from app.storage.base import StorageProvider
 
@@ -108,6 +111,24 @@ class JobPipeline:
             existing_sha=sha,
         )
         if result is not None:
+            # Also sync sibling machine-readable JSON metadata if it exists
+            j_path = json_sibling_path(rec.github_path)
+            existing_json = await self._github.get_file(j_path)
+            if existing_json is not None:
+                old_j, j_sha = existing_json
+                new_j = update_transcript_json_metadata(
+                    old_j,
+                    title=rec.title,
+                    tags=rec.tags,
+                    note=rec.note,
+                )
+                if new_j != old_j:
+                    await self._github.put_file(
+                        path=j_path,
+                        content=new_j,
+                        commit_message=f"chore(transcript): update json metadata for {rec.recording_id}",
+                        existing_sha=j_sha,
+                    )
             return self._store.update_fields(
                 recording_id,
                 github_sha=result.sha,
@@ -179,10 +200,23 @@ class JobPipeline:
                     recorded_at=rec.recorded_at,
                     tz_name=self._settings.display_timezone,
                 )
+                j_path = json_sibling_path(gh_path)
                 markdown = render_transcript_markdown(
                     rec,
                     transcript,
                     tz_name=self._settings.display_timezone,
+                    json_path=j_path,
+                )
+                json_content = render_transcript_json(
+                    rec,
+                    transcript,
+                    tz_name=self._settings.display_timezone,
+                    markdown_path=gh_path,
+                )
+                await self._github.put_file(
+                    path=j_path,
+                    content=json_content,
+                    commit_message=f"feat(transcript): add structured json for {rec.recording_id}",
                 )
                 commit_res = await self._github.put_file(
                     path=gh_path,

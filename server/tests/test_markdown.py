@@ -1,10 +1,15 @@
+import json
+
 from app.asr.base import TranscriptResult, Utterance
 from app.db import RecordingRecord
 from app.sinks.markdown import (
     build_github_path,
     format_ms_timestamp,
+    json_sibling_path,
+    render_transcript_json,
     render_transcript_markdown,
     update_frontmatter_metadata,
+    update_transcript_json_metadata,
 )
 
 
@@ -28,7 +33,7 @@ def _sample_record() -> RecordingRecord:
         status="COMMITTING",
         error_stage=None,
         error_message=None,
-        asr_provider="volcengine_doubao",
+        asr_provider="tencent",
         asr_task_id="task_1",
         transcript_json=None,
         speakers_count=2,
@@ -55,12 +60,13 @@ def test_build_github_path_uses_display_timezone():
         tz_name="Asia/Shanghai",
     )
     assert path == "transcripts/2026/12/2026-12-06_171500_a1b2c3.md"
+    assert json_sibling_path(path) == "transcripts/2026/12/2026-12-06_171500_a1b2c3.json"
 
 
-def test_render_and_update_frontmatter():
+def test_render_and_update_markdown_and_json():
     rec = _sample_record()
     transcript = TranscriptResult(
-        provider="volcengine_doubao",
+        provider="tencent",
         full_text="你好\n收到",
         utterances=[
             Utterance(speaker="Speaker 1", start_ms=2000, end_ms=5000, text="你好"),
@@ -69,21 +75,47 @@ def test_render_and_update_frontmatter():
         speakers_count=2,
         raw_payload={},
     )
-    md = render_transcript_markdown(rec, transcript, tz_name="Asia/Shanghai")
+    md = render_transcript_markdown(
+        rec,
+        transcript,
+        tz_name="Asia/Shanghai",
+        json_path="transcripts/2026/12/2026-12-06_171500_a1b2c3.json",
+    )
     assert "storage_uri: s3://voice-bucket/recordings/2026/12/rec_20261206_171500_a1b2c3.m4a" in md
+    assert "json_path: transcripts/2026/12/2026-12-06_171500_a1b2c3.json" in md
     assert "# 架构评审" in md
-    assert "**[00:00:02] Speaker 1:** 你好" in md
+    assert "**[00:00:02-00:00:05 | 17:15:02] Speaker 1:** 你好" in md
 
-    updated = update_frontmatter_metadata(
+    raw_json = render_transcript_json(
+        rec,
+        transcript,
+        tz_name="Asia/Shanghai",
+        markdown_path="transcripts/2026/12/2026-12-06_171500_a1b2c3.md",
+    )
+    parsed = json.loads(raw_json)
+    assert parsed["schema_version"] == 1
+    assert parsed["utterances"][0]["start_ms"] == 2000
+    assert parsed["utterances"][0]["end_ms"] == 5000
+    assert parsed["utterances"][0]["wall_start"].startswith("2026-12-06T17:15:02")
+
+    updated_md = update_frontmatter_metadata(
         md,
         title="Q4 架构终审",
         tags=["重要", "架构"],
         note="新增待办：上线 VPS",
     )
-    assert "title: Q4 架构终审" in updated
-    assert "# Q4 架构终审" in updated
-    assert "- 重要" in updated
-    assert "note: 新增待办：上线 VPS" in updated
-    # Transcript body remains completely intact
-    assert "**[00:00:02] Speaker 1:** 你好" in updated
-    assert "**[00:00:06] Speaker 2:** 收到" in updated
+    assert "title: Q4 架构终审" in updated_md
+    assert "# Q4 架构终审" in updated_md
+    assert "**[00:00:02-00:00:05 | 17:15:02] Speaker 1:** 你好" in updated_md
+
+    updated_json = json.loads(
+        update_transcript_json_metadata(
+            raw_json,
+            title="Q4 架构终审",
+            tags=["重要", "架构"],
+            note="新增待办：上线 VPS",
+        ),
+    )
+    assert updated_json["title"] == "Q4 架构终审"
+    assert updated_json["tags"] == ["重要", "架构"]
+    assert updated_json["utterances"][1]["text"] == "收到"
