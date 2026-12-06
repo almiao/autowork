@@ -20,6 +20,7 @@ from app.sinks.markdown import (
     update_transcript_json_metadata,
 )
 from app.storage.base import StorageProvider
+from app.voiceprint.matcher import merge_embeddings
 from app.voiceprint.service import VoiceprintService
 
 logger = logging.getLogger(__name__)
@@ -138,6 +139,123 @@ class JobPipeline:
                 github_url=result.html_url,
             )
         return rec
+
+    async def label_speakers_and_enroll(
+        self,
+        *,
+        recording_id: str,
+        mapping: dict[str, str],
+        enroll_voiceprint: bool = True,
+    ) -> tuple[RecordingRecord, dict[str, str], list[str]]:
+        """
+        Relabels speakers (e.g. {'Speaker 1': '我', 'Speaker 2': '张总'}) in a completed recording:
+        1. Optionally extracts each labeled speaker's embedding from the recording's audio and
+           stores/blends it into the `voiceprints` table for automatic future recognition.
+        2. Updates SQLite transcript_json and rewrites both GitHub .md and .json files.
+        """
+        import uuid
+
+        rec = self._store.get(recording_id)
+        if rec is None:
+            raise KeyError(f"Recording not found: {recording_id}")
+        if not rec.transcript_json:
+            raise ValueError("该录音尚未完成转写，无法标注说话人")
+
+        clean_map = {
+            k.strip(): v.strip()
+            for k, v in mapping.items()
+            if k.strip() and v.strip()
+        }
+        if not clean_map:
+            raise ValueError("mapping 不能为空")
+
+        transcript = TranscriptResult.from_dict(json.loads(rec.transcript_json))
+        enrolled_names: list[str] = []
+
+        # 1. Extract & enroll voiceprints BEFORE mutating speaker labels
+        if (
+            enroll_voiceprint
+            and self._voiceprint is not None
+            and self._voiceprint.is_available
+            and rec.storage_key
+        ):
+            download_url = self._storage.presign_download(rec.storage_key)
+            extracted = await self._voiceprint.extract_speaker_embeddings_from_url(
+                audio_url=download_url,
+                transcript=transcript,
+                target_speakers=set(clean_map.keys()),
+            )
+            for orig_spk, emb in extracted.items():
+                real_name = clean_map.get(orig_spk)
+                if not real_name or not emb:
+                    continue
+                existing_vp = self._store.get_voiceprint_by_name(real_name)
+                if existing_vp is not None:
+                    merged_emb = merge_embeddings(existing_vp.embedding, emb)
+                    self._store.create_voiceprint(
+                        vp_id=existing_vp.id,
+                        name=real_name,
+                        storage_key=existing_vp.storage_key,
+                        storage_uri=existing_vp.storage_uri,
+                        tencent_voiceprint_id=existing_vp.tencent_voiceprint_id,
+                        embedding=merged_emb,
+                    )
+                else:
+                    self._store.create_voiceprint(
+                        vp_id=f"vp_{uuid.uuid4().hex[:10]}",
+                        name=real_name,
+                        storage_key=rec.storage_key,
+                        storage_uri=rec.storage_uri or "",
+                        embedding=emb,
+                    )
+                enrolled_names.append(real_name)
+
+        # 2. Apply label mapping to all utterances
+        applied: dict[str, str] = {}
+        for u in transcript.utterances:
+            if u.speaker in clean_map:
+                applied[u.speaker] = clean_map[u.speaker]
+                u.speaker = clean_map[u.speaker]
+
+        rec = self._store.update_fields(
+            recording_id,
+            transcript_json=json.dumps(transcript.to_dict(), ensure_ascii=False),
+            speakers_count=len({u.speaker for u in transcript.utterances}) or rec.speakers_count,
+        )
+
+        # 3. Rewrite GitHub .md and sibling .json with updated speaker names
+        if self._github.enabled and rec.github_path:
+            j_path = json_sibling_path(rec.github_path)
+            new_md = render_transcript_markdown(
+                rec,
+                transcript,
+                tz_name=self._settings.display_timezone,
+                json_path=j_path,
+            )
+            new_json = render_transcript_json(
+                rec,
+                transcript,
+                tz_name=self._settings.display_timezone,
+                markdown_path=rec.github_path,
+            )
+            await self._github.put_file(
+                path=j_path,
+                content=new_json,
+                commit_message=f"chore(transcript): label speakers in json for {rec.recording_id}",
+            )
+            commit_res = await self._github.put_file(
+                path=rec.github_path,
+                content=new_md,
+                commit_message=f"chore(transcript): label speakers for {rec.recording_id}",
+            )
+            if commit_res is not None:
+                rec = self._store.update_fields(
+                    recording_id,
+                    github_sha=commit_res.sha,
+                    github_url=commit_res.html_url,
+                )
+
+        return rec, applied, enrolled_names
 
     async def _run_job(self, recording_id: str) -> None:
         rec = self._store.get(recording_id)

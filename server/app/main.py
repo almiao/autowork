@@ -23,6 +23,8 @@ from app.models import (
     CreateRecordingResponse,
     HealthResponse,
     JobStatus,
+    LabelSpeakersRequest,
+    LabelSpeakersResponse,
     RecordingStatusDto,
     UpdateMetadataRequest,
     VoiceprintDto,
@@ -259,6 +261,36 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         pipeline.enqueue(recording_id)
         return updated.to_status_dto()
 
+    @app.post(
+        "/api/v1/recordings/{recording_id}/label-speakers",
+        response_model=LabelSpeakersResponse,
+        dependencies=[Depends(require_api_token)],
+    )
+    async def label_speakers(
+        recording_id: str,
+        req: LabelSpeakersRequest,
+    ) -> LabelSpeakersResponse:
+        try:
+            rec, applied, enrolled = await pipeline.label_speakers_and_enroll(
+                recording_id=recording_id,
+                mapping=req.mapping,
+                enroll_voiceprint=req.enroll_voiceprint,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            logger.exception("Failed labeling speakers for %s", recording_id)
+            raise HTTPException(status_code=502, detail=f"标注说话人失败: {exc}") from exc
+
+        return LabelSpeakersResponse(
+            recording_id=rec.recording_id,
+            updated_speakers=applied,
+            enrolled_voiceprints=enrolled,
+            github_url=rec.github_url,
+        )
+
     # ------------------------------------------------------------------
     # Custom Voiceprint Management (stored in TOS/S3 or Local, used by Tencent ASR)
     # ------------------------------------------------------------------
@@ -378,6 +410,36 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                 detail=f"元信息已保存但更新 GitHub 失败: {exc}",
             ) from exc
         return updated.to_status_dto()
+
+    @app.post(
+        "/api/v1/recordings/{recording_id}/label-speakers",
+        response_model=LabelSpeakersResponse,
+        dependencies=[Depends(require_api_token)],
+    )
+    async def label_speakers(
+        recording_id: str,
+        req: LabelSpeakersRequest,
+    ) -> LabelSpeakersResponse:
+        try:
+            rec, applied, enrolled = await pipeline.label_speakers_and_enroll(
+                recording_id=recording_id,
+                mapping=req.mapping,
+                enroll_voiceprint=req.enroll_voiceprint,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            logger.exception("Failed labeling speakers for %s", recording_id)
+            raise HTTPException(status_code=502, detail=f"标注说话人失败: {exc}") from exc
+
+        return LabelSpeakersResponse(
+            recording_id=rec.recording_id,
+            updated_speakers=applied,
+            enrolled_voiceprints=enrolled,
+            github_url=rec.github_url,
+        )
 
     # ------------------------------------------------------------------
     # Custom Voiceprint Management (stored in TOS/S3 or Local, used by Tencent ASR)

@@ -65,6 +65,17 @@ def select_speaker_windows(
     return selected
 
 
+def merge_embeddings(existing: list[float] | None, new_vec: list[float]) -> list[float]:
+    """L2-normalized centroid blend so repeated speaker labeling sharpens accuracy over time."""
+    if not existing or len(existing) != len(new_vec):
+        return new_vec
+    blended = [(a + b) * 0.5 for a, b in zip(existing, new_vec)]
+    norm = math.sqrt(sum(x * x for x in blended))
+    if norm <= 1e-12:
+        return new_vec
+    return [round(x / norm, 6) for x in blended]
+
+
 def assign_speaker_names(
     speaker_embeddings: dict[str, list[float]],
     registered_voiceprints: list[tuple[str, list[float]]],

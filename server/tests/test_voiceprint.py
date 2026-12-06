@@ -2,6 +2,7 @@ from app.asr.base import Utterance
 from app.voiceprint.matcher import (
     assign_speaker_names,
     cosine_similarity,
+    merge_embeddings,
     select_speaker_windows,
 )
 
@@ -42,3 +43,9 @@ def test_assign_speaker_names_enforces_one_to_one_mapping():
     assert mapping == {"Speaker 1": "我", "Speaker 3": "张三"}
     assert "Speaker 2" not in mapping
     assert scores["Speaker 1"][0] == "我"
+
+
+def test_merge_embeddings_returns_unit_vector():
+    merged = merge_embeddings([1.0, 0.0], [0.0, 1.0])
+    assert abs(merged[0] - 0.707107) < 1e-4
+    assert abs(merged[1] - 0.707107) < 1e-4

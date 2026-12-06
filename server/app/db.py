@@ -365,6 +365,26 @@ class RecordingStore:
             updated_at=now,
         )
 
+    def get_voiceprint_by_name(self, name: str) -> VoiceprintRecord | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM voiceprints WHERE name = ? LIMIT 1",
+                (name,),
+            ).fetchone()
+        if row is None:
+            return None
+        return VoiceprintRecord(
+            id=row["id"],
+            name=row["name"],
+            storage_key=row["storage_key"],
+            storage_uri=row["storage_uri"],
+            tencent_voiceprint_id=row["tencent_voiceprint_id"],
+            embedding=json.loads(row["embedding_json"]) if row["embedding_json"] else None,
+            enabled=bool(row["enabled"]),
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
     def delete_voiceprint(self, vp_id: str) -> bool:
         with self._lock:
             cur = self._conn.execute("DELETE FROM voiceprints WHERE id = ?", (vp_id,))

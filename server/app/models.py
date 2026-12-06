@@ -112,3 +112,15 @@ class VoiceprintDto(BaseModel):
 
 class VoiceprintListResponse(BaseModel):
     items: list[VoiceprintDto] = Field(default_factory=list)
+
+
+class LabelSpeakersRequest(BaseModel):
+    mapping: dict[str, str] = Field(..., min_length=1)
+    enroll_voiceprint: bool = True
+
+
+class LabelSpeakersResponse(BaseModel):
+    recording_id: str
+    updated_speakers: dict[str, str]
+    enrolled_voiceprints: list[str] = Field(default_factory=list)
+    github_url: str | None = None

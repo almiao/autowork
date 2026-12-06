@@ -75,6 +75,34 @@ class VoiceprintService:
             except OSError:
                 pass
 
+    async def extract_speaker_embeddings_from_url(
+        self,
+        *,
+        audio_url: str,
+        transcript: TranscriptResult,
+        target_speakers: set[str],
+    ) -> dict[str, list[float]]:
+        """Extract 192-dim embeddings for specific speakers in an existing recording."""
+        if not self.is_available or not target_speakers:
+            return {}
+        filtered = [u for u in transcript.utterances if u.speaker in target_speakers]
+        windows = select_speaker_windows(filtered)
+        if not windows:
+            return {}
+        resp = await self._run_worker(
+            {
+                "op": "identify_speakers",
+                "model_path": self._model_path,
+                "ffmpeg_path": self._ffmpeg_path,
+                "audio_url": audio_url,
+                "windows": {
+                    spk: [[s, e] for s, e in clips]
+                    for spk, clips in windows.items()
+                },
+            },
+        )
+        return resp.get("embeddings") or {}
+
     async def identify_transcript_speakers(
         self,
         *,
