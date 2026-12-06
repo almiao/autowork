@@ -53,6 +53,13 @@ class TranscriptResult:
         )
 
 
+@dataclass
+class VoiceprintSample:
+    name: str
+    audio_url: str
+    voiceprint_id: str | None = None
+
+
 TaskSubmittedCallback = Callable[[str], Awaitable[None]]
 
 
@@ -65,6 +72,7 @@ class ASRProvider(ABC):
         *,
         audio_url: str,
         audio_format: str,
+        voiceprints: list[VoiceprintSample] | None = None,
         on_task_submitted: TaskSubmittedCallback | None = None,
     ) -> TranscriptResult:
         """Run asynchronous long-form transcription and return diarized result."""

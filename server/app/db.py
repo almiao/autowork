@@ -60,6 +60,18 @@ class RecordingRecord:
         )
 
 
+@dataclass
+class VoiceprintRecord:
+    id: str
+    name: str
+    storage_key: str
+    storage_uri: str
+    tencent_voiceprint_id: str | None
+    enabled: bool
+    created_at: str
+    updated_at: str
+
+
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS recordings (
     recording_id TEXT PRIMARY KEY,
@@ -94,6 +106,17 @@ CREATE TABLE IF NOT EXISTS recordings (
 
 CREATE INDEX IF NOT EXISTS idx_recordings_status ON recordings(status);
 CREATE INDEX IF NOT EXISTS idx_recordings_updated_at ON recordings(updated_at);
+
+CREATE TABLE IF NOT EXISTS voiceprints (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    storage_key TEXT NOT NULL,
+    storage_uri TEXT NOT NULL DEFAULT '',
+    tencent_voiceprint_id TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -275,3 +298,62 @@ class RecordingStore:
             created_at=row["created_at"],
             updated_at=row["updated_at"],
         )
+
+    def list_voiceprints(self, *, only_enabled: bool = False) -> list[VoiceprintRecord]:
+        sql = "SELECT * FROM voiceprints"
+        if only_enabled:
+            sql += " WHERE enabled = 1"
+        sql += " ORDER BY created_at ASC"
+        with self._lock:
+            rows = self._conn.execute(sql).fetchall()
+        return [
+            VoiceprintRecord(
+                id=r["id"],
+                name=r["name"],
+                storage_key=r["storage_key"],
+                storage_uri=r["storage_uri"],
+                tencent_voiceprint_id=r["tencent_voiceprint_id"],
+                enabled=bool(r["enabled"]),
+                created_at=r["created_at"],
+                updated_at=r["updated_at"],
+            )
+            for r in rows
+        ]
+
+    def create_voiceprint(
+        self,
+        *,
+        vp_id: str,
+        name: str,
+        storage_key: str,
+        storage_uri: str,
+        tencent_voiceprint_id: str | None = None,
+    ) -> VoiceprintRecord:
+        now = utc_now_iso()
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT OR REPLACE INTO voiceprints (
+                    id, name, storage_key, storage_uri, tencent_voiceprint_id,
+                    enabled, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+                """,
+                (vp_id, name, storage_key, storage_uri, tencent_voiceprint_id, now, now),
+            )
+            self._conn.commit()
+        return VoiceprintRecord(
+            id=vp_id,
+            name=name,
+            storage_key=storage_key,
+            storage_uri=storage_uri,
+            tencent_voiceprint_id=tencent_voiceprint_id,
+            enabled=True,
+            created_at=now,
+            updated_at=now,
+        )
+
+    def delete_voiceprint(self, vp_id: str) -> bool:
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM voiceprints WHERE id = ?", (vp_id,))
+            self._conn.commit()
+            return cur.rowcount > 0

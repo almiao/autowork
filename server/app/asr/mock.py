@@ -3,7 +3,13 @@ from __future__ import annotations
 import asyncio
 import uuid
 
-from app.asr.base import ASRProvider, TaskSubmittedCallback, TranscriptResult, Utterance
+from app.asr.base import (
+    ASRProvider,
+    TaskSubmittedCallback,
+    TranscriptResult,
+    Utterance,
+    VoiceprintSample,
+)
 
 
 class MockASRProvider(ASRProvider):
@@ -16,6 +22,7 @@ class MockASRProvider(ASRProvider):
         *,
         audio_url: str,
         audio_format: str,
+        voiceprints: list[VoiceprintSample] | None = None,
         on_task_submitted: TaskSubmittedCallback | None = None,
     ) -> TranscriptResult:
         task_id = f"mock_{uuid.uuid4().hex[:8]}"

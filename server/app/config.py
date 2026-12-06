@@ -35,12 +35,18 @@ class Settings(BaseSettings):
     storage_download_expire_sec: int = 7200
     local_storage_dir: str = "./data/audio"
 
-    # ASR (volcengine_doubao | mock) — defaults to mock when no .env is present
+    # ASR (tencent | volcengine_doubao | mock) — defaults to mock when no .env is present
     asr_provider: str = "mock"
     volc_asr_app_key: str = ""
     volc_asr_access_key: str = ""
     volc_asr_resource_id: str = "volc.bigasr.auc"
     volc_asr_enable_speaker_info: bool = True
+    # Tencent Cloud ASR (1093/37823 CreateRecTask + SpeakerDiarization / VoicePrint)
+    tencent_secret_id: str = ""
+    tencent_secret_key: str = ""
+    tencent_asr_region: str = ""
+    tencent_asr_engine: str = "16k_zh_en_2.0"
+    tencent_speaker_diarization: int = 1
     asr_poll_interval_sec: int = 5
     asr_job_timeout_sec: int = 3600
 

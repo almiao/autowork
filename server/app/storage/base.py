@@ -46,3 +46,7 @@ class StorageProvider(ABC):
     @abstractmethod
     def presign_download(self, storage_key: str) -> str:
         """Generate a temporary readable HTTP(S) URL for commercial ASR ingestion."""
+
+    @abstractmethod
+    def put_bytes(self, storage_key: str, data: bytes, mime_type: str = "audio/mp4") -> str:
+        """Directly store small binary assets (such as <=30s voiceprint samples) and return storage_uri."""

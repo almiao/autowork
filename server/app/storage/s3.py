@@ -149,3 +149,12 @@ class S3CompatibleStorageProvider(StorageProvider):
             },
             ExpiresIn=self._download_expire,
         )
+
+    def put_bytes(self, storage_key: str, data: bytes, mime_type: str = "audio/mp4") -> str:
+        self._client.put_object(
+            Bucket=self._bucket,
+            Key=storage_key,
+            Body=data,
+            ContentType=mime_type,
+        )
+        return f"s3://{self._bucket}/{storage_key}"

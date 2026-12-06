@@ -5,7 +5,7 @@ import json
 import logging
 from datetime import datetime, timezone
 
-from app.asr.base import ASRProvider, TranscriptResult
+from app.asr.base import ASRProvider, TranscriptResult, VoiceprintSample
 from app.config import Settings
 from app.db import RecordingRecord, RecordingStore
 from app.events.webhook import WebhookDispatcher
@@ -134,6 +134,14 @@ class JobPipeline:
                     error_message=None,
                 )
                 download_url = self._storage.presign_download(rec.storage_key)
+                vp_samples = [
+                    VoiceprintSample(
+                        name=vp.name,
+                        audio_url=self._storage.presign_download(vp.storage_key),
+                        voiceprint_id=vp.tencent_voiceprint_id,
+                    )
+                    for vp in self._store.list_voiceprints(only_enabled=True)
+                ]
 
                 async def on_submitted(task_id: str) -> None:
                     self._store.update_fields(recording_id, asr_task_id=task_id)
@@ -141,6 +149,7 @@ class JobPipeline:
                 transcript = await self._asr.transcribe(
                     audio_url=download_url,
                     audio_format=rec.file_ext,
+                    voiceprints=vp_samples,
                     on_task_submitted=on_submitted,
                 )
                 rec = self._store.update_fields(

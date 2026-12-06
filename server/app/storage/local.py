@@ -153,3 +153,9 @@ class LocalStorageProvider(StorageProvider):
         sig = self._sign("get", storage_key, exp)
         qs = urlencode({"exp": exp, "sig": sig})
         return f"{self._base_url}/api/v1/local-storage/download/{storage_key}?{qs}"
+
+    def put_bytes(self, storage_key: str, data: bytes, mime_type: str = "audio/mp4") -> str:
+        path = self.target_file_path(storage_key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return f"local://{storage_key}"

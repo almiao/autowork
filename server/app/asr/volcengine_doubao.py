@@ -7,7 +7,14 @@ from typing import Any
 
 import httpx
 
-from app.asr.base import ASRError, ASRProvider, TaskSubmittedCallback, TranscriptResult, Utterance
+from app.asr.base import (
+    ASRError,
+    ASRProvider,
+    TaskSubmittedCallback,
+    TranscriptResult,
+    Utterance,
+    VoiceprintSample,
+)
 from app.config import Settings
 
 SUBMIT_URL = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/submit"
@@ -113,6 +120,7 @@ class VolcengineDoubaoASRProvider(ASRProvider):
         *,
         audio_url: str,
         audio_format: str,
+        voiceprints: list[VoiceprintSample] | None = None,
         on_task_submitted: TaskSubmittedCallback | None = None,
     ) -> TranscriptResult:
         request_id = str(uuid.uuid4())

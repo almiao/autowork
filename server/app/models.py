@@ -96,3 +96,17 @@ class UpdateMetadataRequest(BaseModel):
     title: str = ""
     tags: list[str] = Field(default_factory=list)
     note: str = ""
+
+
+class VoiceprintDto(BaseModel):
+    id: str
+    name: str
+    storage_key: str
+    storage_uri: str
+    tencent_voiceprint_id: str | None = None
+    enabled: bool = True
+    created_at: str
+
+
+class VoiceprintListResponse(BaseModel):
+    items: list[VoiceprintDto] = Field(default_factory=list)

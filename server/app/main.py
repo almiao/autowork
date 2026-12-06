@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse
 
 from app.asr.factory import create_asr_provider
@@ -24,6 +25,8 @@ from app.models import (
     JobStatus,
     RecordingStatusDto,
     UpdateMetadataRequest,
+    VoiceprintDto,
+    VoiceprintListResponse,
 )
 from app.pipeline import JobPipeline
 from app.sinks.github import GitHubMarkdownSink
@@ -252,6 +255,81 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         pipeline.enqueue(recording_id)
         return updated.to_status_dto()
 
+    # ------------------------------------------------------------------
+    # Custom Voiceprint Management (stored in TOS/S3 or Local, used by Tencent ASR)
+    # ------------------------------------------------------------------
+    @app.get(
+        "/api/v1/voiceprints",
+        response_model=VoiceprintListResponse,
+        dependencies=[Depends(require_api_token)],
+    )
+    async def list_voiceprints() -> VoiceprintListResponse:
+        vps = store.list_voiceprints()
+        return VoiceprintListResponse(
+            items=[
+                VoiceprintDto(
+                    id=v.id,
+                    name=v.name,
+                    storage_key=v.storage_key,
+                    storage_uri=v.storage_uri,
+                    tencent_voiceprint_id=v.tencent_voiceprint_id,
+                    enabled=v.enabled,
+                    created_at=v.created_at,
+                )
+                for v in vps
+            ],
+        )
+
+    @app.post(
+        "/api/v1/voiceprints",
+        response_model=VoiceprintDto,
+        dependencies=[Depends(require_api_token)],
+    )
+    async def upload_voiceprint(
+        name: str = Form(..., min_length=1, max_length=30),
+        file: UploadFile = File(...),
+    ) -> VoiceprintDto:
+        raw = await file.read()
+        if not raw:
+            raise HTTPException(status_code=400, detail="声纹样本音频为空")
+        if len(raw) > 10 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="声纹样本音频不能超过 10MB（建议 10–30 秒清晰人声）")
+
+        filename = file.filename or "sample.m4a"
+        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "m4a"
+        if ext not in ("m4a", "wav", "mp3", "aac", "ogg", "flac", "pcm"):
+            ext = "m4a"
+        vp_id = f"vp_{uuid.uuid4().hex[:10]}"
+        storage_key = f"voiceprints/{vp_id}.{ext}"
+        mime = file.content_type or "audio/mp4"
+
+        storage_uri = storage.put_bytes(storage_key, raw, mime_type=mime)
+        rec = store.create_voiceprint(
+            vp_id=vp_id,
+            name=name.strip(),
+            storage_key=storage_key,
+            storage_uri=storage_uri,
+        )
+        return VoiceprintDto(
+            id=rec.id,
+            name=rec.name,
+            storage_key=rec.storage_key,
+            storage_uri=rec.storage_uri,
+            tencent_voiceprint_id=rec.tencent_voiceprint_id,
+            enabled=rec.enabled,
+            created_at=rec.created_at,
+        )
+
+    @app.delete(
+        "/api/v1/voiceprints/{vp_id}",
+        dependencies=[Depends(require_api_token)],
+    )
+    async def delete_voiceprint(vp_id: str) -> dict[str, bool]:
+        deleted = store.delete_voiceprint(vp_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Voiceprint not found")
+        return {"deleted": True}
+
     @app.patch(
         "/api/v1/recordings/{recording_id}/metadata",
         response_model=RecordingStatusDto,
@@ -282,6 +360,81 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                 detail=f"元信息已保存但更新 GitHub 失败: {exc}",
             ) from exc
         return updated.to_status_dto()
+
+    # ------------------------------------------------------------------
+    # Custom Voiceprint Management (stored in TOS/S3 or Local, used by Tencent ASR)
+    # ------------------------------------------------------------------
+    @app.get(
+        "/api/v1/voiceprints",
+        response_model=VoiceprintListResponse,
+        dependencies=[Depends(require_api_token)],
+    )
+    async def list_voiceprints() -> VoiceprintListResponse:
+        vps = store.list_voiceprints()
+        return VoiceprintListResponse(
+            items=[
+                VoiceprintDto(
+                    id=v.id,
+                    name=v.name,
+                    storage_key=v.storage_key,
+                    storage_uri=v.storage_uri,
+                    tencent_voiceprint_id=v.tencent_voiceprint_id,
+                    enabled=v.enabled,
+                    created_at=v.created_at,
+                )
+                for v in vps
+            ],
+        )
+
+    @app.post(
+        "/api/v1/voiceprints",
+        response_model=VoiceprintDto,
+        dependencies=[Depends(require_api_token)],
+    )
+    async def upload_voiceprint(
+        name: str = Form(..., min_length=1, max_length=30),
+        file: UploadFile = File(...),
+    ) -> VoiceprintDto:
+        raw = await file.read()
+        if not raw:
+            raise HTTPException(status_code=400, detail="声纹样本音频为空")
+        if len(raw) > 10 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="声纹样本音频不能超过 10MB（建议 10–30 秒清晰人声）")
+
+        filename = file.filename or "sample.m4a"
+        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "m4a"
+        if ext not in ("m4a", "wav", "mp3", "aac", "ogg", "flac", "pcm"):
+            ext = "m4a"
+        vp_id = f"vp_{uuid.uuid4().hex[:10]}"
+        storage_key = f"voiceprints/{vp_id}.{ext}"
+        mime = file.content_type or "audio/mp4"
+
+        storage_uri = storage.put_bytes(storage_key, raw, mime_type=mime)
+        rec = store.create_voiceprint(
+            vp_id=vp_id,
+            name=name.strip(),
+            storage_key=storage_key,
+            storage_uri=storage_uri,
+        )
+        return VoiceprintDto(
+            id=rec.id,
+            name=rec.name,
+            storage_key=rec.storage_key,
+            storage_uri=rec.storage_uri,
+            tencent_voiceprint_id=rec.tencent_voiceprint_id,
+            enabled=rec.enabled,
+            created_at=rec.created_at,
+        )
+
+    @app.delete(
+        "/api/v1/voiceprints/{vp_id}",
+        dependencies=[Depends(require_api_token)],
+    )
+    async def delete_voiceprint(vp_id: str) -> dict[str, bool]:
+        deleted = store.delete_voiceprint(vp_id)
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Voiceprint not found")
+        return {"deleted": True}
 
     # ------------------------------------------------------------------
     # LocalStorageProvider signed HTTP PUT / GET routes (used when STORAGE_BACKEND=local)
