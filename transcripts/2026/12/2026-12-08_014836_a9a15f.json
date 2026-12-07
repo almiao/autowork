@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "rec_20261208_014836_a9a15f",
+  "title": "录音记录 2026-12-08 01:48",
+  "recorded_at": "2026-12-08T01:48:36.049000+08:00",
+  "duration_sec": 1,
+  "speakers_count": 0,
+  "tags": [],
+  "note": "",
+  "storage_uri": "s3://shanlu/recordings/2026/12/rec_20261208_014836_a9a15f.m4a",
+  "markdown_path": "transcripts/2026/12/2026-12-08_014836_a9a15f.md",
+  "source": "app_record",
+  "asr_provider": "tencent",
+  "full_text": "",
+  "utterances": []
+}
