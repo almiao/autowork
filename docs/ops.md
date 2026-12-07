@@ -11,7 +11,7 @@
 - **SSH 别名**：`shanlu-vps`（HostDare 2 vCPU / 2 GB RAM）
 - **部署路径**：`/opt/shanlu/server`（隔离 Python 3.11 位于 `/opt/shanlu/python`，静态 `ffmpeg` 位于 `/opt/shanlu/bin/ffmpeg`，声纹模型位于 `/opt/shanlu/models/3dspeaker_campplus.onnx`）
 - **Systemd 服务**：`shanlu-api.service`（独立监听 8443，使用 `/etc/letsencrypt/live/www.envready.icu/` 证书，**严禁干扰 443 端口的 `trojan-go` 及 8090 端口的 `/root/server/server.py`**）
-- **归档仓库**：`almiao/autowork` 的 `transcripts/YYYY/MM/`（同名 `.md` + `.json`）
+- **归档仓库**：`almiao/voice-notes` 的 `transcripts/YYYY/MM/`（同名 `.md` + `.json`，与本代码库 `almiao/autowork` 彻底分离）
 
 ---
 
