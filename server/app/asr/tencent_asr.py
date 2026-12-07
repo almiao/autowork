@@ -236,8 +236,12 @@ class TencentASRProvider(ASRProvider):
             "SpeakerNumber": 0,
         }
 
+        # Only engines that explicitly support Tencent cloud role diarization (SpeakerDiarization == 3)
+        # should receive SpeakerRoleInfo. Standard engines like `16k_zh` use SpeakerDiarization == 1
+        # and rely on our 0-cost local 3D-Speaker CAM++ voiceprint matcher instead.
+        role_supported_engines = {"16k_zh_en", "16k_zh_en_2.0", "16k_zh_en_meeting"}
         active_vps = [vp for vp in (voiceprints or []) if vp.name.strip()]
-        if active_vps:
+        if active_vps and self._engine in role_supported_engines:
             if self._engine == "16k_zh_en_meeting":
                 roles = [
                     {

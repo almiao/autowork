@@ -70,3 +70,18 @@ def test_build_create_payload_switches_to_role_diarization_when_voiceprints_pres
     assert with_vp["SpeakerDiarization"] == 3
     extra = json.loads(with_vp["Extra"])
     assert extra["SpeakerRoleInfo"] == [{"RoleName": "我", "RoleAudioUrl": "https://tos/vp1.m4a"}]
+
+
+def test_16k_zh_keeps_diarization_1_even_when_local_voiceprints_exist():
+    settings = Settings(
+        tencent_secret_id="AKID_TEST",
+        tencent_secret_key="SECRET_TEST",
+        tencent_asr_engine="16k_zh",
+    )
+    provider = TencentASRProvider(settings)
+    payload = provider._build_create_payload(
+        audio_url="https://tos/a.m4a",
+        voiceprints=[VoiceprintSample(name="我", audio_url="https://tos/vp1.m4a")],
+    )
+    assert payload["SpeakerDiarization"] == 1
+    assert "Extra" not in payload
